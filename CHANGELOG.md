@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## v1.3.0 — 2026-12-25
+
+### 程序图标
+
+- 新增自定义图标：蓝色圆角底板 + 打开的书 + 闪光，寓意「把书名清理干净」
+- **exe 文件图标**：`build.rs` 调用 Windows SDK 的 `rc.exe` 编译资源脚本，并通过 `cargo:rustc-link-arg-bins` 链接进 PE 的 `.rsrc` 节，资源管理器与快捷方式显示自定义图标；找不到 `rc.exe` 时仅告警、不阻断构建（可用 `RC_EXE` 指定路径）
+- **窗口与任务栏图标**：`ViewportBuilder::with_icon` 配合 `eframe::icon_data::from_png_bytes(include_bytes!(...))`
+- 图标资产：`assets/app.ico`（16/24/32/48/64/128/256 七档，BMP 格式兼容性最好）与 `assets/app.png`（256px RGBA）
+- 附生成脚本 `tools/make_icon.py`（纯标准库：超采样绘制、盒式降采样抗锯齿、手写 PNG/ICO 编码），后续换图标直接改脚本重跑
+
+---
+
 ## v1.2.0 — 2026-12-25
 
 ### 绿色软件（便携化）

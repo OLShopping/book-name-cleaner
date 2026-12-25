@@ -37,11 +37,15 @@ fn setup_chinese_font(ctx: &egui::Context) {
 
 fn main() -> eframe::Result<()> {
     let title = format!("书籍文件名清理工具 v{}", env!("CARGO_PKG_VERSION"));
+    // 窗口 / 任务栏图标（exe 文件图标由 build.rs 嵌入 PE 资源）
+    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/app.png"))
+        .expect("窗口图标解码失败");
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-.with_inner_size([900.0, 900.0])
-                .with_min_inner_size([720.0, 900.0])
-            .with_title(&title),
+            .with_inner_size([900.0, 900.0])
+            .with_min_inner_size([720.0, 900.0])
+            .with_title(&title)
+            .with_icon(icon),
         ..Default::default()
     };
 
