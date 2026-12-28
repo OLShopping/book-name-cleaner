@@ -6,6 +6,7 @@ mod config;
 mod engine;
 mod rules;
 mod theme;
+mod watcher;
 
 use eframe::egui;
 use std::sync::Arc;
@@ -55,7 +56,7 @@ fn main() -> eframe::Result<()> {
         Box::new(|cc| {
             setup_chinese_font(&cc.egui_ctx);
             theme::apply(&cc.egui_ctx);
-            Ok(Box::new(app::CleanerApp::new()))
+            Ok(Box::new(app::CleanerApp::new(cc.egui_ctx.clone())))
         }),
     )
 }

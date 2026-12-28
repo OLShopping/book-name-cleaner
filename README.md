@@ -1,12 +1,12 @@
 # 书籍文件名清理工具（book-name-cleaner）
 
-![Rust](https://img.shields.io/badge/Rust-edition%202024-orange) ![egui](https://img.shields.io/badge/egui-0.38-blue) ![Platform](https://img.shields.io/badge/Windows-10%2F11-informational) ![Version](https://img.shields.io/badge/version-1.3.0-green)
+![Rust](https://img.shields.io/badge/Rust-edition%202024-orange) ![egui](https://img.shields.io/badge/egui-0.38-blue) ![Platform](https://img.shields.io/badge/Windows-10%2F11-informational) ![Version](https://img.shields.io/badge/version-1.4.0-green)
 
 一个用 Rust + egui 编写的 Windows 桌面小工具，批量删除下载来的电子书文件名里的站点名、网址、广告词与装饰符号。**只改主文件名，扩展名保持不变**，规则可配置、改动可预览、执行可撤销。
 
 ## 下载
 
-前往 [Releases](https://github.com/OLShopping/book-name-cleaner/releases/latest) 下载 `book-name-cleaner-v1.3.0-win64.zip`，解压到任意**可写**文件夹后双击 `book-name-cleaner.exe` 即可。无需安装、无需 .NET 运行库，Windows 10/11 x64 直接运行。
+前往 [Releases](https://github.com/OLShopping/book-name-cleaner/releases/latest) 下载 `book-name-cleaner-v1.4.0-win64.zip`，解压到任意**可写**文件夹后双击 `book-name-cleaner.exe` 即可。无需安装、无需 .NET 运行库，Windows 10/11 x64 直接运行。
 
 请勿放在 `C:\Program Files` 等只读目录：程序需要把配置文件写到 exe 同目录，写入会失败。
 
@@ -14,6 +14,7 @@
 
 - **双栏对照预览**：左栏「原文件名」、右栏「改名后预览」逐行一一对应，共用一条滚动条同步滚动；左栏勾选框决定该文件是否参与改名
 - **可配置规则**：整段字符串 / 单字符 / 内置开关三类，支持增删、启停、全选与反选
+- **自动扫描与自动刷新**：选中文件夹或手工输入路径后自动扫描；目录内文件新增、删除或改名时自动增量刷新，并保留已勾选状态与冲突处理方案；底部「扫描」按钮可随时手动重扫
 - **即时预览**：规则勾选、增删与扩展名筛选的变动立即刷新上方预览
 - **扩展名筛选**：全部文件，或仅 `.epub` / `.pdf` / `.mobi` / `.azw3` / `.txt` / `.djvu` / `.fb2`，也可用逗号分隔自定义多个扩展名
 - **冲突处理**：清理后重名时，可逐项选择跳过、自动加序号（如 `名称 (1).epub`）或手动指定新名称，并可「对本次所有冲突采用同一选择」
@@ -22,7 +23,7 @@
 
 ## 使用步骤
 
-1. 点击「选择文件夹」或手工输入路径，再点「扫描」（仅处理当前目录，不进入子目录）。
+1. 点击「选择文件夹」或手工输入路径，选定后自动扫描（仅处理当前目录，不进入子目录）；目录内文件变化会自动刷新，也可点底部「扫描」手动重扫。
 2. 核对上方双栏预览；可用「全选文件 / 反选文件」快速调整参与改名的范围，未勾选行在右栏标注「未勾选，跳过」。
 3. 在下方「规则管理」调整清理规则与扩展名筛选，预览会即时更新。
 4. 核对无误后点「执行重命名」；如需还原，点「撤销上次操作」。
@@ -68,11 +69,11 @@ cd book-name-cleaner
 cargo build --release
 ```
 
-产物为 `target\release\book-name-cleaner.exe`。需要 Rust 1.85 或更新版本（edition 2024）与 Windows；主要依赖 eframe/egui 0.38（glow / OpenGL）、rfd、serde、serde_json，运行时无额外依赖。
+产物为 `target\release\book-name-cleaner.exe`。需要 Rust 1.85 或更新版本（edition 2024）与 Windows；主要依赖 eframe/egui 0.38（glow / OpenGL）、rfd、notify、serde、serde_json，运行时无额外依赖。
 
 ## 技术栈
 
-Rust · egui / eframe 0.38 · glow (OpenGL) · rfd · serde / serde_json
+Rust · egui / eframe 0.38 · glow (OpenGL) · rfd · notify · serde / serde_json
 
 ## 更新日志
 

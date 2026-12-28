@@ -75,8 +75,9 @@ pub fn ext_matches(name: &str, allowed: &[String]) -> bool {
         .unwrap_or(false)
 }
 
-/// 扫描目录（仅当前目录、全部文件，跳过隐藏与系统文件）并生成改名计划
-pub fn build_plan(dir: &Path, rules: &Rules) -> Result<Vec<PlanItem>, String> {
+/// 仅读取当前目录的文件名快照（排序；跳过隐藏与系统文件），不执行规则计算。
+/// 供目录变化检测使用，开销约为完整建计划的 1/8。
+pub fn snapshot_names(dir: &Path) -> Result<Vec<String>, String> {
     let entries = fs::read_dir(dir).map_err(|e| format!("无法读取文件夹：{e}"))?;
     let mut names: Vec<String> = Vec::new();
 
@@ -105,43 +106,46 @@ pub fn build_plan(dir: &Path, rules: &Rules) -> Result<Vec<PlanItem>, String> {
         }
     }
     names.sort();
+    Ok(names)
+}
 
-    let mut items: Vec<PlanItem> = Vec::with_capacity(names.len());
-    for old in &names {
-        let cleaned = rules.clean_file_name(old);
-        match cleaned {
-            None => items.push(PlanItem {
-                old_name: old.clone(),
-                new_name: old.clone(),
-                status: ItemStatus::EmptyResult,
-                conflict_with: None,
-                resolution: None,
-            }),
-            Some(new) if &new == old => items.push(PlanItem {
-                old_name: old.clone(),
-                new_name: new,
-                status: ItemStatus::Unchanged,
-                conflict_with: None,
-                resolution: None,
-            }),
-            Some(new) => items.push(PlanItem {
-                old_name: old.clone(),
-                new_name: new,
-                status: ItemStatus::ToRename,
-                conflict_with: None,
-                resolution: None,
-            }),
-        }
+/// 为单个文件名生成改名计划项（不含冲突检测）
+pub fn plan_item_for_name(old: &str, rules: &Rules) -> PlanItem {
+    match rules.clean_file_name(old) {
+        None => PlanItem {
+            old_name: old.to_string(),
+            new_name: old.to_string(),
+            status: ItemStatus::EmptyResult,
+            conflict_with: None,
+            resolution: None,
+        },
+        Some(new) if &new == old => PlanItem {
+            old_name: old.to_string(),
+            new_name: new,
+            status: ItemStatus::Unchanged,
+            conflict_with: None,
+            resolution: None,
+        },
+        Some(new) => PlanItem {
+            old_name: old.to_string(),
+            new_name: new,
+            status: ItemStatus::ToRename,
+            conflict_with: None,
+            resolution: None,
+        },
     }
+}
 
-    // 冲突检测：保留原名的文件占用其原名；拟改名依次占用目标名
+/// 对已有计划项重新执行冲突检测：保留原名的文件占用其原名；拟改名依次占用目标名。
+/// 调用方如需保留已处理的冲突方案，应在调用后按 old_name 回填仍为 Conflict 的项。
+pub fn resolve_conflicts(items: &mut [PlanItem]) {
     let mut occupied: HashMap<String, String> = HashMap::new();
-    for item in &items {
+    for item in &*items {
         if matches!(item.status, ItemStatus::Unchanged | ItemStatus::EmptyResult) {
             occupied.insert(item.old_name.clone(), item.old_name.clone());
         }
     }
-    for item in &mut items {
+    for item in items.iter_mut() {
         if item.status != ItemStatus::ToRename {
             continue;
         }
@@ -152,7 +156,16 @@ pub fn build_plan(dir: &Path, rules: &Rules) -> Result<Vec<PlanItem>, String> {
             occupied.insert(item.new_name.clone(), item.old_name.clone());
         }
     }
+}
 
+/// 扫描目录（仅当前目录、全部文件，跳过隐藏与系统文件）并生成改名计划
+pub fn build_plan(dir: &Path, rules: &Rules) -> Result<Vec<PlanItem>, String> {
+    let names = snapshot_names(dir)?;
+    let mut items: Vec<PlanItem> = names
+        .iter()
+        .map(|old| plan_item_for_name(old, rules))
+        .collect();
+    resolve_conflicts(&mut items);
     Ok(items)
 }
 

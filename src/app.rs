@@ -2,13 +2,18 @@ use crate::config;
 use crate::engine::{self, ItemStatus, PlanItem, Resolution, UndoRecord};
 use crate::rules::{RuleKind, Rules};
 use crate::theme;
+use crate::watcher::{DirPoll, DirWatcher};
 use eframe::egui;
 use eframe::egui::Widget;
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 /// 文件预览列表固定显示 10 行（实测行距 26px）
 const PREVIEW_LIST_HEIGHT: f32 = 260.0;
 /// 规则列表固定显示 6 行（每行约 24px + 行间距 6px）
 const RULES_LIST_HEIGHT: f32 = 180.0;
+/// 手工输入路径后触发自动扫描的静止等待时间
+const PATH_DEBOUNCE: Duration = Duration::from_millis(300);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ExtChoice {
@@ -71,16 +76,19 @@ pub struct CleanerApp {
     show_help: bool,
     rules_open: bool,
     initial_sized: bool,
+    watcher: DirWatcher,
+    last_signature: Vec<String>,
+    path_edit_at: Option<Instant>,
 }
 
 impl CleanerApp {
-    pub fn new() -> Self {
+    pub fn new(ctx: egui::Context) -> Self {
         Self {
             dir_input: String::new(),
             rules: config::load_rules(),
             items: Vec::new(),
             selected: Vec::new(),
-            status_msg: "请选择文件夹后点击「扫描」".to_string(),
+            status_msg: "请选择文件夹，选定后自动扫描".to_string(),
             status_is_error: false,
             new_rule_text: String::new(),
             new_rule_kind: RuleKind::Phrase,
@@ -94,6 +102,9 @@ impl CleanerApp {
             show_help: false,
             rules_open: true,
             initial_sized: false,
+            watcher: DirWatcher::new(ctx),
+            last_signature: Vec::new(),
+            path_edit_at: None,
         }
     }
 
@@ -157,9 +168,12 @@ impl CleanerApp {
             .collect()
     }
 
+    /// 完整扫描（手动点击「扫描」、切换文件夹、规则变动时调用）
     fn scan(&mut self) {
+        self.path_edit_at = None;
         let dir = std::path::PathBuf::from(self.dir_input.trim());
         if !dir.is_dir() {
+            self.watcher.stop();
             self.set_status("所选路径不是有效文件夹", true);
             return;
         }
@@ -174,14 +188,105 @@ impl CleanerApp {
                     .iter()
                     .filter(|i| i.status == ItemStatus::Conflict)
                     .count();
+                self.last_signature = items.iter().map(|i| i.old_name.clone()).collect();
                 self.selected = vec![true; total];
                 self.items = items;
+                self.watcher.ensure(&dir);
                 self.set_status(
                     format!("扫描完成：共 {total} 个文件，拟改名 {changed} 个，冲突 {conflicts} 个"),
                     false,
                 );
             }
-            Err(e) => self.set_status(e, true),
+            Err(e) => {
+                self.watcher.stop();
+                self.set_status(e, true);
+            }
+        }
+    }
+
+    /// 目录变化后的增量刷新：仅对新增文件名运行规则，按文件名保留勾选与冲突处理方案
+    fn refresh_auto(&mut self) {
+        let dir = std::path::PathBuf::from(self.dir_input.trim());
+        if !dir.is_dir() {
+            self.watcher.stop();
+            return;
+        }
+        let Ok(snapshot) = engine::snapshot_names(&dir) else {
+            self.watcher.stop();
+            self.set_status("目标文件夹无法读取，请重新选择文件夹", true);
+            return;
+        };
+        if snapshot == self.last_signature {
+            return;
+        }
+
+        let mut old_map: HashMap<String, (PlanItem, bool)> = self
+            .items
+            .drain(..)
+            .zip(self.selected.drain(..))
+            .map(|(item, sel)| (item.old_name.clone(), (item, sel)))
+            .collect();
+        let old_resolutions: HashMap<String, Option<Resolution>> = old_map
+            .iter()
+            .map(|(name, (item, _))| (name.clone(), item.resolution.clone()))
+            .collect();
+
+        let mut new_items = Vec::with_capacity(snapshot.len());
+        let mut new_selected = Vec::with_capacity(snapshot.len());
+        let mut added = 0usize;
+        for name in &snapshot {
+            if let Some((item, sel)) = old_map.remove(name) {
+                new_items.push(item);
+                new_selected.push(sel);
+            } else {
+                new_items.push(engine::plan_item_for_name(name, &self.rules));
+                new_selected.push(true);
+                added += 1;
+            }
+        }
+        let removed = old_map.len();
+
+        engine::resolve_conflicts(&mut new_items);
+        for item in &mut new_items {
+            if item.status == ItemStatus::Conflict {
+                item.resolution = old_resolutions
+                    .get(&item.old_name)
+                    .cloned()
+                    .flatten();
+            }
+        }
+        self.items = new_items;
+        self.selected = new_selected;
+        self.last_signature = snapshot;
+        if !self.status_is_error {
+            self.set_status(
+                format!("目录已自动更新：新增 {added} 个、移除 {removed} 个文件"),
+                false,
+            );
+        }
+    }
+
+    /// 每帧检查路径输入防抖与目录变化事件
+    fn tick_auto(&mut self, ctx: &egui::Context) {
+        if let Some(edit_at) = self.path_edit_at {
+            let elapsed = edit_at.elapsed();
+            if elapsed >= PATH_DEBOUNCE {
+                self.scan();
+            } else {
+                ctx.request_repaint_after(PATH_DEBOUNCE - elapsed);
+            }
+        }
+        // 冲突对话框打开期间暂停自动刷新，避免行索引变化
+        if self.show_conflict_dialog {
+            return;
+        }
+        match self.watcher.poll() {
+            DirPoll::Changed => self.refresh_auto(),
+            DirPoll::Lost => {
+                self.watcher.stop();
+                self.set_status("目标文件夹已不可用或无法监听，请重新选择文件夹", true);
+            }
+            DirPoll::Idle => {}
         }
     }
 
@@ -260,6 +365,7 @@ impl CleanerApp {
             return;
         }
         let count = pairs.len();
+        self.watcher.suppress();
         if let Err(e) = engine::execute_pairs(&dir, &pairs) {
             self.set_status(e, true);
             return;
@@ -305,6 +411,7 @@ impl CleanerApp {
             );
             return;
         }
+        self.watcher.suppress();
         match engine::undo_pairs(&dir, &record) {
             Ok(n) => {
                 config::clear_undo();
@@ -322,19 +429,22 @@ impl CleanerApp {
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new("目标文件夹").color(theme::MUTED));
                 let input_width = (ui.available_width() - 250.0).max(240.0);
-                ui.add_sized(
+                let edit = ui.add_sized(
                     [input_width, 22.0],
                     egui::TextEdit::singleline(&mut self.dir_input)
-                        .hint_text("选择存放书籍的文件夹（仅处理当前目录）"),
+                        .hint_text("选择或输入文件夹路径，输入停止后自动扫描"),
                 );
+                if edit.changed() {
+                    self.path_edit_at = Some(Instant::now());
+                }
+                if edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    self.scan();
+                }
                 if theme::secondary_btn("选择文件夹").ui(ui).clicked() {
                     if let Some(dir) = rfd::FileDialog::new().pick_folder() {
                         self.dir_input = dir.to_string_lossy().to_string();
                         self.scan();
                     }
-                }
-                if theme::primary_btn("扫描").ui(ui).clicked() {
-                    self.scan();
                 }
                 if theme::secondary_btn("? 帮助").ui(ui).clicked() {
                     self.show_help = true;
@@ -481,7 +591,7 @@ impl CleanerApp {
                                     ui.colored_label(
                                         theme::MUTED,
                                         egui::RichText::new(
-                                            "尚未扫描文件夹，选择上方目录后点击「扫描」",
+                                            "尚未选择文件夹，选择上方目录后将自动扫描",
                                         )
                                         .size(13.0),
                                     );
@@ -621,6 +731,9 @@ impl CleanerApp {
                 // 底部操作栏
                 theme::full_bar(ui, theme::HEAD, 44.0, |ui| {
                     ui.horizontal(|ui| {
+                        if theme::secondary_btn("扫描").ui(ui).clicked() {
+                            self.scan();
+                        }
                         if theme::primary_btn("执行重命名").ui(ui).clicked() {
                             self.execute();
                         }
@@ -948,10 +1061,11 @@ impl CleanerApp {
 
                         ui.strong("一、基本使用");
                         ui.label(
-                            "1. 点击「选择文件夹」或手工输入路径，再点「扫描」（仅处理当前目录，不进入子目录）。\n\
-                             2. 上半部左栏为原文件名，右栏为改名后预览，逐行一一对应；文件较多时共用一条滚动条。\n\
-                             3. 左栏勾选框决定该文件是否参与改名，可用「全选文件 / 反选文件」快速切换；未勾选行在右栏标注「未勾选，跳过」。\n\
-                             4. 核对无误后点「执行重命名」；如需还原，点「撤销上次操作」。",
+                            "1. 点击「选择文件夹」或手工输入路径，选定后自动扫描（仅处理当前目录，不进入子目录）。\n\
+                             2. 目标文件夹内文件有新增、删除或改名时，预览会自动刷新；也可随时点底部「扫描」手动重新扫描。\n\
+                             3. 上半部左栏为原文件名，右栏为改名后预览，逐行一一对应；文件较多时共用一条滚动条。\n\
+                             4. 左栏勾选框决定该文件是否参与改名，可用「全选文件 / 反选文件」快速切换；未勾选行在右栏标注「未勾选，跳过」。\n\
+                             5. 核对无误后点「执行重命名」；如需还原，点「撤销上次操作」。",
                         );
 
                         ui.add_space(6.0);
@@ -975,7 +1089,8 @@ impl CleanerApp {
                         ui.label(
                             "• 仅改主文件名，保留扩展名；跳过隐藏文件与系统文件。\n\
                              • 采用两阶段改名避免链式覆盖；执行后写入撤销记录，支持一键还原；若原文件名已被占用则提示而非覆盖。\n\
-                             • 绿色软件：配置文件 rules.json 与 undo.json 位于 exe 所在目录，可随程序整体拷贝移动。",
+                             • 绿色软件：配置文件 rules.json 与 undo.json 位于 exe 所在目录，可随程序整体拷贝移动。\n\
+                             • 自动刷新按文件名保留已勾选状态与已处理的冲突方案；手动点「扫描」则重置为全选并重新检测冲突。",
                         );
 
                     });
@@ -1010,6 +1125,9 @@ impl eframe::App for CleanerApp {
 
         // 每帧重新应用主题，确保视觉样式（含滚动条颜色）始终生效
         theme::apply(&ctx);
+
+        // 路径输入防抖与目录变化自动刷新
+        self.tick_auto(&ctx);
 
         // 首帧按最长规则行计算窗口宽度；高度由 main.rs 固定为 900px
         if !self.initial_sized {
