@@ -3,7 +3,6 @@ use eframe::egui;
 pub const WINDOW_BG: egui::Color32 = egui::Color32::from_rgb(255, 255, 255);
 pub const BAR: egui::Color32 = egui::Color32::from_rgb(238, 243, 250);
 pub const HEAD: egui::Color32 = egui::Color32::from_rgb(246, 249, 253);
-pub const ROW_ALT: egui::Color32 = egui::Color32::from_rgb(250, 252, 255);
 pub const HOVER: egui::Color32 = egui::Color32::from_rgb(240, 246, 255);
 pub const BORDER: egui::Color32 = egui::Color32::from_rgb(216, 225, 238);
 pub const DIVIDER: egui::Color32 = egui::Color32::from_rgb(186, 202, 224);
@@ -16,8 +15,43 @@ pub const ACCENT: egui::Color32 = egui::Color32::from_rgb(29, 111, 226);
 pub const ACCENT_SOFT: egui::Color32 = egui::Color32::from_rgb(231, 240, 255);
 pub const OK: egui::Color32 = egui::Color32::from_rgb(15, 138, 95);
 pub const WARN: egui::Color32 = egui::Color32::from_rgb(217, 119, 6);
-pub const WARN_SOFT: egui::Color32 = egui::Color32::from_rgb(254, 244, 226);
 pub const ERROR: egui::Color32 = egui::Color32::from_rgb(220, 38, 38);
+
+/// 预览行底色：无需修改（绿）与待改名（蓝）
+pub const ROW_UNCHANGED_BG: egui::Color32 = egui::Color32::from_rgb(201, 236, 216);
+pub const ROW_UNCHANGED_BAR: egui::Color32 = egui::Color32::from_rgb(21, 128, 61);
+pub const ROW_UNCHANGED_HOVER: egui::Color32 = egui::Color32::from_rgb(180, 226, 201);
+pub const ROW_RENAME_BG: egui::Color32 = egui::Color32::from_rgb(201, 222, 255);
+pub const ROW_RENAME_BAR: egui::Color32 = egui::Color32::from_rgb(21, 88, 192);
+pub const ROW_RENAME_HOVER: egui::Color32 = egui::Color32::from_rgb(180, 208, 255);
+/// 冲突优先级最高，用红色压过「待改名」底色
+pub const ROW_CONFLICT_BG: egui::Color32 = egui::Color32::from_rgb(254, 202, 202);
+pub const ROW_CONFLICT_BAR: egui::Color32 = egui::Color32::from_rgb(185, 28, 28);
+pub const ROW_CONFLICT_HOVER: egui::Color32 = egui::Color32::from_rgb(252, 165, 165);
+/// 清理后为空：琥珀
+pub const ROW_EMPTY_BG: egui::Color32 = egui::Color32::from_rgb(253, 230, 190);
+pub const ROW_EMPTY_BAR: egui::Color32 = egui::Color32::from_rgb(194, 65, 12);
+pub const ROW_EMPTY_HOVER: egui::Color32 = egui::Color32::from_rgb(251, 216, 158);
+
+/// 按文件状态返回（行底色、左侧色条、悬停底色）
+pub fn row_colors(status: crate::engine::ItemStatus) -> (egui::Color32, egui::Color32, egui::Color32) {
+    match status {
+        crate::engine::ItemStatus::Unchanged => (
+            ROW_UNCHANGED_BG,
+            ROW_UNCHANGED_BAR,
+            ROW_UNCHANGED_HOVER,
+        ),
+        crate::engine::ItemStatus::EmptyResult => {
+            (ROW_EMPTY_BG, ROW_EMPTY_BAR, ROW_EMPTY_HOVER)
+        }
+        crate::engine::ItemStatus::Conflict => {
+            (ROW_CONFLICT_BG, ROW_CONFLICT_BAR, ROW_CONFLICT_HOVER)
+        }
+        crate::engine::ItemStatus::ToRename => {
+            (ROW_RENAME_BG, ROW_RENAME_BAR, ROW_RENAME_HOVER)
+        }
+    }
+}
 
 pub fn apply(ctx: &egui::Context) {
     let mut visuals = egui::Visuals::light();
@@ -118,6 +152,15 @@ pub fn secondary_btn(text: impl Into<egui::WidgetText>) -> egui::Button<'static>
         .fill(WINDOW_BG)
         .stroke(egui::Stroke::new(1.0, INPUT_BORDER))
         .corner_radius(egui::CornerRadius::same(4))
+}
+
+/// 底部主操作按钮（更大，便于点击）
+pub fn large_primary_btn(text: impl Into<egui::WidgetText>) -> egui::Button<'static> {
+    primary_btn(text).min_size(egui::vec2(132.0, 36.0))
+}
+
+pub fn large_secondary_btn(text: impl Into<egui::WidgetText>) -> egui::Button<'static> {
+    secondary_btn(text).min_size(egui::vec2(116.0, 36.0))
 }
 
 pub fn tiny_btn(text: impl Into<egui::WidgetText>) -> egui::Button<'static> {

@@ -599,22 +599,23 @@ impl CleanerApp {
                             );
                             return;
                         }
-                        for (row, &idx) in visible.iter().enumerate() {
+                        for &idx in visible.iter() {
                             let row_rect = egui::Rect::from_min_size(
                                 egui::pos2(list_left, ui.cursor().min.y),
                                 egui::vec2(list_width, 26.0),
                             );
+                            let item = &items[idx];
                             let hovered = hover_pos
                                 .map(|p| row_rect.contains(p))
                                 .unwrap_or(false);
-                            let bg = if hovered {
-                                theme::HOVER
-                            } else if row % 2 == 0 {
-                                theme::ROW_ALT
-                            } else {
-                                theme::WINDOW_BG
-                            };
+                            let (row_bg, row_bar, row_hover) = theme::row_colors(item.status);
+                            let bg = if hovered { row_hover } else { row_bg };
                             ui.painter().rect_filled(row_rect, 0.0, bg);
+                            ui.painter().rect_filled(
+                                egui::Rect::from_min_size(row_rect.min, egui::vec2(3.0, 26.0)),
+                                0.0,
+                                row_bar,
+                            );
                             ui.painter().line_segment(
                                 [
                                     egui::pos2(split_x, row_rect.top()),
@@ -623,7 +624,6 @@ impl CleanerApp {
                                 egui::Stroke::new(1.5, theme::DIVIDER),
                             );
 
-                            let item = &items[idx];
                             // 固定行宽，避免超长连续文件名把后续行的分栏向右推偏
                             ui.allocate_ui_with_layout(
                                 egui::vec2(row_rect.width(), 26.0),
@@ -667,7 +667,7 @@ impl CleanerApp {
                                                 ui,
                                                 "无需修改",
                                                 theme::DIM,
-                                                theme::HEAD,
+                                                theme::WINDOW_BG,
                                             );
                                         }
                                         ItemStatus::EmptyResult => {
@@ -684,7 +684,7 @@ impl CleanerApp {
                                                 ui,
                                                 "将改名",
                                                 theme::ACCENT,
-                                                theme::ACCENT_SOFT,
+                                                theme::WINDOW_BG,
                                             );
                                         }
                                         ItemStatus::Conflict => {
@@ -716,8 +716,8 @@ impl CleanerApp {
                                             theme::badge(
                                                 ui,
                                                 &text,
-                                                theme::WARN,
-                                                theme::WARN_SOFT,
+                                                theme::ERROR,
+                                                theme::WINDOW_BG,
                                             );
                                         }
                                     }
@@ -729,19 +729,32 @@ impl CleanerApp {
                     });
 
                 // 底部操作栏
-                theme::full_bar(ui, theme::HEAD, 44.0, |ui| {
+                theme::full_bar(ui, theme::HEAD, 56.0, |ui| {
                     ui.horizontal(|ui| {
-                        if theme::secondary_btn("扫描").ui(ui).clicked() {
+                        if theme::large_secondary_btn(egui::RichText::new("扫描").size(15.0))
+                            .ui(ui)
+                            .clicked()
+                        {
                             self.scan();
                         }
-                        if theme::primary_btn("执行重命名").ui(ui).clicked() {
+                        ui.add_space(20.0);
+                        if theme::large_primary_btn(egui::RichText::new("执行重命名").size(15.0))
+                            .ui(ui)
+                            .clicked()
+                        {
                             self.execute();
                         }
-                        if theme::secondary_btn("撤销上次操作").ui(ui).clicked() {
+                        ui.add_space(20.0);
+                        if theme::large_secondary_btn(
+                            egui::RichText::new("撤销上次操作").size(15.0),
+                        )
+                        .ui(ui)
+                        .clicked()
+                        {
                             self.undo();
                         }
                         if !self.undo_available {
-                            ui.add_space(4.0);
+                            ui.add_space(14.0);
                             ui.label(
                                 egui::RichText::new("两阶段改名，支持一键还原")
                                     .size(13.0)

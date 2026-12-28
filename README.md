@@ -1,18 +1,18 @@
 # 书籍文件名清理工具（book-name-cleaner）
 
-![Rust](https://img.shields.io/badge/Rust-edition%202024-orange) ![egui](https://img.shields.io/badge/egui-0.38-blue) ![Platform](https://img.shields.io/badge/Windows-10%2F11-informational) ![Version](https://img.shields.io/badge/version-1.4.0-green)
+![Rust](https://img.shields.io/badge/Rust-edition%202024-orange) ![egui](https://img.shields.io/badge/egui-0.38-blue) ![Platform](https://img.shields.io/badge/Windows-10%2F11-informational) ![Version](https://img.shields.io/badge/version-1.5.0-green)
 
 一个用 Rust + egui 编写的 Windows 桌面小工具，批量删除下载来的电子书文件名里的站点名、网址、广告词与装饰符号。**只改主文件名，扩展名保持不变**，规则可配置、改动可预览、执行可撤销。
 
 ## 下载
 
-前往 [Releases](https://github.com/OLShopping/book-name-cleaner/releases/latest) 下载 `book-name-cleaner-v1.4.0-win64.zip`，解压到任意**可写**文件夹后双击 `book-name-cleaner.exe` 即可。无需安装、无需 .NET 运行库，Windows 10/11 x64 直接运行。
+前往 [Releases](https://github.com/OLShopping/book-name-cleaner/releases/latest) 下载 `book-name-cleaner-v1.5.0-win64.zip`，解压到任意**可写**文件夹后双击 `book-name-cleaner.exe` 即可。无需安装、无需 .NET 运行库，Windows 10/11 x64 直接运行。
 
 请勿放在 `C:\Program Files` 等只读目录：程序需要把配置文件写到 exe 同目录，写入会失败。
 
 ## 功能
 
-- **双栏对照预览**：左栏「原文件名」、右栏「改名后预览」逐行一一对应，共用一条滚动条同步滚动；左栏勾选框决定该文件是否参与改名
+- **双栏对照预览**：左栏「原文件名」、右栏「改名后预览」逐行一一对应，共用一条滚动条同步滚动；行底色按状态区分（绿色无需修改、蓝色待改名、红色冲突、琥珀清理后为空）；左栏勾选框决定该文件是否参与改名
 - **可配置规则**：整段字符串 / 单字符 / 内置开关三类，支持增删、启停、全选与反选
 - **自动扫描与自动刷新**：选中文件夹或手工输入路径后自动扫描；目录内文件新增、删除或改名时自动增量刷新，并保留已勾选状态与冲突处理方案；底部「扫描」按钮可随时手动重扫
 - **即时预览**：规则勾选、增删与扩展名筛选的变动立即刷新上方预览
